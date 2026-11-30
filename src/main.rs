@@ -10,7 +10,19 @@ fn text_files(path: &str) -> Vec<PathBuf> {
         .collect()
 }
 
+fn word_count(path: &PathBuf) -> usize {
+    std::fs::read_to_string(path)
+        .unwrap()
+        .split(|x: char| !x.is_alphanumeric())
+        .filter(|x| !x.is_empty())
+        .count()
+}
+
 fn main() {
     let result = text_files("./corpus");
-    println!("{:?}", result);
+
+    for path in result {
+        let count = word_count(&path);
+        println!("{:?}, {}", path, count);
+    }
 }
