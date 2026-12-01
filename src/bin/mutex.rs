@@ -45,23 +45,20 @@ fn main() -> anyhow::Result<()> {
     rayon::scope(|s| {
         for item in temp_vec {
             s.spawn(move |_| {
+                let mut guard = refrence.lock().unwrap();
                 match item.1 {
                     std::result::Result::Ok(value) => {
                         for (word, counting) in value {
                             count_ref.fetch_add(counting, Ordering::Relaxed);
-                            refrence
-                                .lock()
-                                .unwrap()
-                                .entry(word)
-                                .or_default()
-                                .insert(item.0, counting);
+                            guard.entry(word).or_default().insert(item.0, counting);
                         }
                     }
                     Err(e) => {
                         eprintln!("{}", e);
-                        skipped_ref.fetch_and(1, Ordering::Relaxed);
+                        skipped_ref.fetch_add(1, Ordering::Relaxed);
                     }
                 };
+                drop(guard);
             });
         }
     });
