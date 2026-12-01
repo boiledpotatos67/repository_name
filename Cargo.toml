@@ -6,4 +6,5 @@ edition = "2024"
 [dependencies]
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
+rayon = "1.12.0"
 walkdir = "2.5.1"

@@ -1,35 +1,13 @@
-use anyhow::{Context, Ok, ensure};
+use anyhow::{Ok, ensure};
+use boiled::{corpus::text_files, index::tokenize};
 use clap::Parser;
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-    time::Instant,
-};
-use walkdir::WalkDir;
+use std::{collections::HashMap, path::Path, time::Instant};
 
 /// Reads .txt files
 #[derive(Parser)]
 struct Args {
     /// Folder containing the .txt files to index
     path: String,
-}
-
-fn text_files(path: &str) -> Vec<PathBuf> {
-    WalkDir::new(path)
-        .into_iter()
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().is_file() && e.file_name().to_string_lossy().ends_with(".txt"))
-        .map(|e| e.into_path())
-        .collect()
-}
-
-fn _word_count(path: &PathBuf) -> anyhow::Result<usize> {
-    let total_count = std::fs::read_to_string(path)
-        .with_context(|| format!("could not read {}", path.display()))?
-        .split(|x: char| !x.is_alphanumeric())
-        .filter(|x| !x.is_empty())
-        .count();
-    Ok(total_count)
 }
 
 fn main() -> anyhow::Result<()> {
@@ -60,11 +38,7 @@ fn main() -> anyhow::Result<()> {
                 continue;
             }
         };
-        for word in file
-            .split(|x: char| !x.is_alphanumeric())
-            .filter(|x| !x.is_empty())
-            .map(|x| x.to_lowercase())
-        {
+        for word in tokenize(&file) {
             let some_value = empty_later_filled.entry(word).or_default();
             *some_value.entry(index).or_default() += 1;
             count += 1
