@@ -13,6 +13,9 @@ struct Args {
 }
 
 fn main() -> anyhow::Result<()> {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build_global()?;
     let path = Args::parse();
     ensure!(
         Path::new(&path.path).is_dir(),
