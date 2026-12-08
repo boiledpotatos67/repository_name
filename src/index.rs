@@ -1,7 +1,13 @@
 use anyhow::{Result, anyhow};
-use std::collections::HashMap;
+use rayon::prelude::*;
+use std::{collections::HashMap, path::PathBuf};
 
-/// Splits text into lowercase words (runs of alphanumeric characters).
+pub struct Index {
+    pub words: HashMap<String, HashMap<usize, usize>>,
+    pub total_words: usize,
+    pub skipped: usize,
+}
+
 pub fn tokenize(text: &str) -> impl Iterator<Item = String> {
     text.split(|x: char| !x.is_alphanumeric())
         .filter(|x| !x.is_empty())
@@ -20,4 +26,36 @@ pub fn one_book(path: &std::path::PathBuf) -> Result<HashMap<String, usize>> {
         }
         Err(e) => Err(anyhow!("Warning: skipping file {:?}, due to : {}", path, e)),
     }
+}
+
+pub fn build_index(paths: &[PathBuf]) -> Index {
+    let temp_vec: Vec<(usize, Result<HashMap<String, usize>>)> = paths
+        .par_iter()
+        .enumerate()
+        .map(|(i, path)| (i, one_book(path)))
+        .collect();
+
+    let mut index = Index {
+        words: HashMap::new(),
+        total_words: 0,
+        skipped: 0,
+    };
+
+    for (book, result) in temp_vec {
+        let book_map = match result {
+            Ok(value) => value,
+            Err(e) => {
+                eprintln!("{}", e);
+                index.skipped += 1;
+                continue;
+            }
+        };
+
+        for (word, counting) in book_map {
+            index.total_words += counting;
+            index.words.entry(word).or_default().insert(book, counting);
+        }
+    }
+
+    index
 }
