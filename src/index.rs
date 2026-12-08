@@ -4,6 +4,7 @@ use std::{collections::HashMap, path::PathBuf};
 
 pub struct Index {
     pub words: HashMap<String, HashMap<usize, usize>>,
+    pub word_count: HashMap<usize, usize>,
     pub total_words: usize,
     pub skipped: usize,
 }
@@ -37,6 +38,7 @@ pub fn build_index(paths: &[PathBuf]) -> Index {
 
     let mut index = Index {
         words: HashMap::new(),
+        word_count: HashMap::new(),
         total_words: 0,
         skipped: 0,
     };
@@ -53,6 +55,7 @@ pub fn build_index(paths: &[PathBuf]) -> Index {
 
         for (word, counting) in book_map {
             index.total_words += counting;
+            *index.word_count.entry(book).or_default() += counting;
             index.words.entry(word).or_default().insert(book, counting);
         }
     }

@@ -26,6 +26,10 @@ fn main() -> anyhow::Result<()> {
     let index = build_index(&paths);
     let mut empty_map: HashMap<usize, usize> = HashMap::new();
 
+    let n = index.word_count.len() as f64;
+    let average_len = index.word_count.values().sum::<usize>() as f64 / n;
+    println!("average_len : {}", average_len);
+
     for word in tokenize(&path.query) {
         match index.words.get(&word) {
             Some(value) => {
