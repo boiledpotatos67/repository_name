@@ -1,10 +1,13 @@
 use anyhow::{Result, anyhow};
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, path::PathBuf};
 
+#[derive(Serialize, Deserialize, Debug)]
 pub struct Index {
     pub words: HashMap<String, HashMap<usize, usize>>,
     pub word_count: HashMap<usize, usize>,
+    pub paths: Vec<PathBuf>,
     pub total_words: usize,
     pub skipped: usize,
 }
@@ -39,6 +42,7 @@ pub fn build_index(paths: &[PathBuf]) -> Index {
     let mut index = Index {
         words: HashMap::new(),
         word_count: HashMap::new(),
+        paths: paths.to_vec(),
         total_words: 0,
         skipped: 0,
     };

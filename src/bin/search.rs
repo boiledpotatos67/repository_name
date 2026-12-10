@@ -1,30 +1,19 @@
-use anyhow::{Ok, ensure};
-use boiled::{
-    corpus::text_files,
-    index::{build_index, tokenize},
-};
+use anyhow::Ok;
+use boiled::{index::tokenize, storage::load_index};
 use clap::Parser;
-use std::{collections::HashMap, path::Path, time::Instant};
+use std::{collections::HashMap, time::Instant};
 
 /// Reads .txt files
 #[derive(Parser)]
 struct Args {
-    /// Folder containing the .txt files to index
-    path: String,
+    /// word to search for
     query: String,
 }
 
 fn main() -> anyhow::Result<()> {
     let path = Args::parse();
-    ensure!(
-        Path::new(&path.path).is_dir(),
-        "{} is not a folder (missing, or not a directory)",
-        path.path
-    );
-
-    let start = Instant::now();
-    let paths = text_files(&path.path);
-    let index = build_index(&paths);
+    let duration = Instant::now();
+    let index = load_index("index.bin")?;
     let mut empty_map: HashMap<usize, f64> = HashMap::new();
 
     let n = index.word_count.len() as f64;
@@ -61,7 +50,7 @@ fn main() -> anyhow::Result<()> {
             println!(
                 "rank : {}, file_name : {:?}, score : {:.5}",
                 rank + 1,
-                paths[item.0],
+                index.paths[item.0],
                 item.1
             );
         }
@@ -70,7 +59,7 @@ fn main() -> anyhow::Result<()> {
     println!(
         "searched {} books in {:.2} seconds",
         index.word_count.len(),
-        start.elapsed().as_secs_f64()
+        duration.elapsed().as_secs_f64()
     );
 
     Ok(())
