@@ -1,5 +1,4 @@
 use anyhow::{Result, anyhow};
-use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, path::PathBuf};
 
@@ -33,11 +32,9 @@ pub fn one_book(path: &std::path::PathBuf) -> Result<HashMap<String, usize>> {
 }
 
 pub fn build_index(paths: &[PathBuf]) -> Index {
-    let temp_vec: Vec<(usize, Result<HashMap<String, usize>>)> = paths
-        .par_iter()
-        .enumerate()
-        .map(|(i, path)| (i, one_book(path)))
-        .collect();
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4);
 
     let mut index = Index {
         words: HashMap::new(),
@@ -47,22 +44,46 @@ pub fn build_index(paths: &[PathBuf]) -> Index {
         skipped: 0,
     };
 
-    for (book, result) in temp_vec {
-        let book_map = match result {
-            Ok(value) => value,
-            Err(e) => {
-                eprintln!("{}", e);
-                index.skipped += 1;
-                continue;
-            }
-        };
+    let (path_tx, path_rx) = crossbeam_channel::bounded::<(usize, &PathBuf)>(100);
+    let (map_tx, map_rx) = crossbeam_channel::bounded::<(usize, Result<HashMap<String, usize>>)>(100);
 
-        for (word, counting) in book_map {
-            index.total_words += counting;
-            *index.word_count.entry(book).or_default() += counting;
-            index.words.entry(word).or_default().insert(book, counting);
+    std::thread::scope(|s| {
+        s.spawn(move || {
+            for (book, path) in paths.iter().enumerate() {
+                path_tx.send((book, path)).unwrap();
+            }
+        });
+
+        for _ in 0..workers {
+            let path_rx = path_rx.clone();
+            let map_tx = map_tx.clone();
+            s.spawn(move || {
+                while let Ok((book, path)) = path_rx.recv() {
+                    map_tx.send((book, one_book(path))).unwrap();
+                }
+            });
         }
-    }
+
+        drop(path_rx);
+        drop(map_tx);
+
+        while let Ok((book, result)) = map_rx.recv() {
+            let book_map = match result {
+                Ok(value) => value,
+                Err(e) => {
+                    eprintln!("{}", e);
+                    index.skipped += 1;
+                    continue;
+                }
+            };
+
+            for (word, counting) in book_map {
+                index.total_words += counting;
+                *index.word_count.entry(book).or_default() += counting;
+                index.words.entry(word).or_default().insert(book, counting);
+            }
+        }
+    });
 
     index
 }
