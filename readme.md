@@ -1,6 +1,4 @@
-# boiled
-
-a tiny full text search for plain text books.
+a tiny full text search for plain text books with an inverted index.
 
 index a folder of `.txt` files once, then search it as many times as you like.
 results are ranked with bm25.
