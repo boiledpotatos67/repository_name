@@ -9,8 +9,7 @@ pub fn save_index(index: &Index, file_path: &str) -> anyhow::Result<()> {
 
 pub fn load_index(file_path: &str) -> anyhow::Result<Index> {
     let bytes = std::fs::read(file_path).with_context(|| {
-        "index file not found, you need to run indexer first.\n use this command to run indexer : cargo run --release --bin indexer -- <dir_name>
-            "
+        "index file not found, you need to run indexer first.\n use this command to run indexer : cargo run --release --bin indexer -- <dir_name> "
     })?;
 
     let (index, _) =
