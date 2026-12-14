@@ -4,7 +4,7 @@ use boiled::index::build_index;
 use boiled::search::search;
 use boiled::storage::{load_index, save_index};
 use clap::{Parser, Subcommand};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// a tiny full text search
@@ -42,6 +42,18 @@ enum Command {
     Search {
         /// word or words to look for
         query: String,
+    },
+
+    /// add one .txt file to the saved index without rebuilding it
+    ///
+    /// loads index.bin, counts the words of the new file, adds them and saves
+    /// index.bin again. the new book shows up in searches right away.
+    /// a file that is already in the index (same path) is not added twice.
+    ///
+    /// example: boiled add extra/pg1661.txt
+    Add {
+        /// the .txt file to add
+        path: String,
     },
 }
 
@@ -83,6 +95,31 @@ fn main() -> anyhow::Result<()> {
             println!(
                 "searched {} books in {:.2} seconds",
                 index.word_count.len(),
+                duration.elapsed().as_secs_f64()
+            );
+        }
+        Command::Add { path } => {
+            ensure!(
+                Path::new(&path).is_file(),
+                "{} is not a file (missing, or a directory)",
+                path
+            );
+            let duration = Instant::now();
+            let mut index = load_index("index.bin")?;
+            let file = PathBuf::from(&path);
+            ensure!(
+                !index.paths.contains(&file),
+                "{} is already in the index",
+                path
+            );
+
+            let book = index.add_book(file)?;
+            save_index(&index, "index.bin")?;
+
+            println!("added {} as book {}", path, book);
+            println!(
+                "index now has {} books, saved in {:.2} seconds",
+                index.paths.len(),
                 duration.elapsed().as_secs_f64()
             );
         }
