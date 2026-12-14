@@ -17,6 +17,9 @@ const QUERIES: [&str; 8] = [
     "the old man and the sea",
 ];
 
+const SECONDS: u64 = 5;
+const ADD_DELAY_MS: u64 = 200;
+
 pub fn main() -> anyhow::Result<()> {
     let some_index = load_index("index.bin")?;
     let index = Arc::new(Mutex::new(some_index));
@@ -33,13 +36,13 @@ pub fn main() -> anyhow::Result<()> {
             let time = Instant::now();
             let mut count = 0;
 
-            while time.elapsed() < Duration::from_secs(5) {
+            while time.elapsed() < Duration::from_secs(SECONDS) {
                 let searchable_index = cloned_index.lock().unwrap();
                 search(&searchable_index, QUERIES[count % QUERIES.len()]);
                 drop(searchable_index);
                 count += 1;
             }
-            return count;
+            count
         });
         reader_vec.push(handle);
     }
@@ -51,7 +54,13 @@ pub fn main() -> anyhow::Result<()> {
         let mut bookes_added = 0;
 
         for file in files {
-            let count = one_book(&file).unwrap();
+            let count = match one_book(&file) {
+                Ok(value) => value,
+                Err(e) => {
+                    eprintln!("{}", e);
+                    continue;
+                }
+            };
             let time = Instant::now();
             let mut guard = cloned_index.lock().unwrap();
             let waited = time.elapsed();
@@ -63,9 +72,9 @@ pub fn main() -> anyhow::Result<()> {
                 max_wait = waited;
             }
             bookes_added += 1;
-            thread::sleep(Duration::from_millis(200));
+            thread::sleep(Duration::from_millis(ADD_DELAY_MS));
         }
-        return (bookes_added, max_wait);
+        (bookes_added, max_wait)
     });
 
     let mut finalize = 0;
@@ -83,7 +92,7 @@ pub fn main() -> anyhow::Result<()> {
     println!(
         "total searches {} and searches per second {}",
         finalize,
-        finalize / 5
+        finalize / SECONDS as usize
     );
 
     println!("total books : {}", index.lock().unwrap().paths.len());

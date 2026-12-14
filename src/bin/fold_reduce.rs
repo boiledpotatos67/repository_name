@@ -51,7 +51,7 @@ fn main() -> anyhow::Result<()> {
         .par_iter()
         .enumerate()
         .fold(
-            || Accumaltor::default(),
+            Accumaltor::default,
             |mut acc, x| {
                 match one_book(x.1) {
                     std::result::Result::Ok(value) => {
@@ -69,7 +69,7 @@ fn main() -> anyhow::Result<()> {
             },
         )
         .reduce(
-            || Accumaltor::default(),
+            Accumaltor::default,
             |mut a, mut b| {
                 a.count += b.count;
                 a.skipped += b.skipped;

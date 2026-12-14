@@ -1,9 +1,11 @@
 use anyhow::ensure;
 use boiled::corpus::text_files;
-use boiled::index::build_index;
+use boiled::index::{build_index, one_book};
 use boiled::search::search;
 use boiled::storage::{load_index, save_index};
 use clap::{Parser, Subcommand};
+use rayon::prelude::*;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -14,17 +16,22 @@ use std::time::Instant;
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
+    /// where the index is saved and loaded from
+    #[arg(long, global = true, default_value = "index.bin")]
+    index_file: String,
+
     #[command(subcommand)]
     command: Command,
 }
 
 #[derive(Subcommand)]
 enum Command {
-    /// build the index from a folder of .txt files and save it to index.bin
+    /// build the index from a folder of .txt files and save it
     ///
     /// walks the folder (subfolders too), reads every .txt file,
-    /// counts the words and writes the whole thing to index.bin in the
-    /// current directory. files that can't be read are skipped with a warning.
+    /// counts the words and writes the whole thing to the index file
+    /// (index.bin in the current directory unless --index-file says otherwise).
+    /// files that can't be read are skipped with a warning.
     ///
     /// example: boiled index small
     Index {
@@ -34,7 +41,7 @@ enum Command {
 
     /// search the saved index and show the top 10 books
     ///
-    /// needs index.bin in the current directory, so run `boiled index` first.
+    /// needs an index file, so run `boiled index` first.
     /// the query is split into words the same way the books were, so case
     /// and punctuation don't matter. put multi word queries in quotes.
     ///
@@ -44,21 +51,24 @@ enum Command {
         query: String,
     },
 
-    /// add one .txt file to the saved index without rebuilding it
+    /// add .txt files or folders to the saved index without rebuilding it
     ///
-    /// loads index.bin, counts the words of the new file, adds them and saves
-    /// index.bin again. the new book shows up in searches right away.
-    /// a file that is already in the index (same path) is not added twice.
+    /// loads the index once, counts the new books in parallel, adds them and
+    /// saves once at the end. folders are walked like `boiled index` does.
+    /// files already in the index (same path) are skipped, and so are files
+    /// that can't be read.
     ///
-    /// example: boiled add extra/pg1661.txt
+    /// example: boiled add extra/pg1661.txt more_books/
     Add {
-        /// the .txt file to add
-        path: String,
+        /// one or more .txt files or folders to add
+        #[arg(required = true)]
+        paths: Vec<String>,
     },
 }
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
+    let index_file = cli.index_file;
 
     match cli.command {
         Command::Index { path } => {
@@ -70,14 +80,18 @@ fn main() -> anyhow::Result<()> {
             let duration = Instant::now();
             let paths = text_files(&path);
             let index = build_index(&paths);
-            save_index(&index, "index.bin")?;
+            save_index(&index, &index_file)?;
 
-            println!("index.bin size : {}", std::fs::metadata("index.bin")?.len());
+            println!(
+                "{} size : {}",
+                index_file,
+                std::fs::metadata(&index_file)?.len()
+            );
             println!("saved index in {:.2}", duration.elapsed().as_secs_f64());
         }
         Command::Search { query } => {
             let duration = Instant::now();
-            let index = load_index("index.bin")?;
+            let index = load_index(&index_file)?;
             let vector = search(&index, &query);
             if vector.is_empty() {
                 println!("no result found");
@@ -98,27 +112,65 @@ fn main() -> anyhow::Result<()> {
                 duration.elapsed().as_secs_f64()
             );
         }
-        Command::Add { path } => {
-            ensure!(
-                Path::new(&path).is_file(),
-                "{} is not a file (missing, or a directory)",
-                path
-            );
+        Command::Add { paths } => {
             let duration = Instant::now();
-            let mut index = load_index("index.bin")?;
-            let file = PathBuf::from(&path);
-            ensure!(
-                !index.paths.contains(&file),
-                "{} is already in the index",
-                path
-            );
+            let mut index = load_index(&index_file)?;
 
-            let book = index.add_book(file)?;
-            save_index(&index, "index.bin")?;
+            let mut files = Vec::new();
+            let mut skipped = 0;
+            for path in &paths {
+                let p = Path::new(path);
+                if p.is_dir() {
+                    files.extend(text_files(path));
+                } else if p.is_file() {
+                    files.push(PathBuf::from(path));
+                } else {
+                    eprintln!("Warning: skipping {}, not a file or folder", path);
+                    skipped += 1;
+                }
+            }
 
-            println!("added {} as book {}", path, book);
+            let existing: HashSet<&PathBuf> = index.paths.iter().collect();
+            let mut seen = HashSet::new();
+            let mut new_files = Vec::new();
+            for file in files {
+                if existing.contains(&file) || !seen.insert(file.clone()) {
+                    eprintln!("Warning: skipping {:?}, already in the index", file);
+                    skipped += 1;
+                } else {
+                    new_files.push(file);
+                }
+            }
+
+            let counted: Vec<_> = new_files
+                .into_par_iter()
+                .map(|file| {
+                    let counts = one_book(&file);
+                    (file, counts)
+                })
+                .collect();
+
+            let mut added = 0;
+            for (file, counts) in counted {
+                match counts {
+                    Ok(counts) => {
+                        index.add_counts(file, counts);
+                        added += 1;
+                    }
+                    Err(e) => {
+                        eprintln!("{}", e);
+                        skipped += 1;
+                    }
+                }
+            }
+
+            if added > 0 {
+                save_index(&index, &index_file)?;
+            }
+
+            println!("added {} books, skipped {}", added, skipped);
             println!(
-                "index now has {} books, saved in {:.2} seconds",
+                "index now has {} books, done in {:.2} seconds",
                 index.paths.len(),
                 duration.elapsed().as_secs_f64()
             );

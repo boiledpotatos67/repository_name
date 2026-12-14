@@ -3,21 +3,44 @@ a tiny full text search for plain text books with an inverted index.
 index a folder of `.txt` files once, then search it as many times as you like.
 results are ranked with bm25.
 
+## install
+
+```sh
+cargo install --path .
+```
+
+this puts a `boiled` command in `~/.cargo/bin`. everything below also works with `cargo run --release --` instead of `boiled`.
+
 ## usage
 
 ```sh
-# build the index (writes index.bin in the current directory)
-cargo run --release -- index <folder>
+# build the index (writes index.bin in the current directory, with a progress bar)
+boiled index <folder>
 
 # search it
-cargo run --release -- search "white whale"
+boiled search "white whale"
 
-# add one more book without rebuilding
-cargo run --release -- add <file.txt>
+# add more books without rebuilding: files, folders, or both
+boiled add <file.txt> <folder> ...
+
+# use an index somewhere else (works with every command)
+boiled --index-file ~/books.bin search "white whale"
 
 # see all options
-cargo run --release -- --help
+boiled --help
 ```
+
+`add` loads the index once, counts the new books in parallel and saves once at the end.
+files that are already in the index (same path) or can't be read are skipped with a warning.
+
+## tests
+
+```sh
+cargo test --release
+```
+
+58 tests: unit tests next to the code in `src/`, and end-to-end tests in `tests/cli.rs` that run the real `boiled` binary.
+most of them build tiny books in a temporary folder. 7 use `small/` (50 books, not in the repo) and need that folder to exist.
 
 example output:
 
