@@ -12,6 +12,9 @@ cargo run --release -- index <folder>
 # search it
 cargo run --release -- search "white whale"
 
+# add one more book without rebuilding
+cargo run --release -- add <file.txt>
+
 # see all options
 cargo run --release -- --help
 ```
@@ -57,3 +60,48 @@ cargo run --release --bin fold_reduce -- <folder>
 cargo run --release --bin crossbeam -- <folder>
 cargo run --release --bin crossbeam_parllel -- <folder>
 ```
+
+## concurrent searches and live adds
+
+`src/bin/concurrent.rs` shares one in-memory index between threads as `Arc<RwLock<Index>>`:
+n searcher threads search it in a loop for 5 seconds (8 queries, from "zzqx" to "the old man and the sea"),
+while one writer thread adds the 20 books in `extra/` (one every 200 ms).
+the writer counts each book with **no lock held** and only takes the write lock for the inserts.
+after the run every added book is searchable.
+
+`src/bin/concurrent_mutex.rs` is the same program with `Mutex` instead of `RwLock`.
+
+```sh
+cargo run --release --bin concurrent -- 4        # 4 searchers
+cargo run --release --bin concurrent_mutex -- 4
+```
+
+measured on the `small` index (50 books), median of 3 runs each.
+
+### rwlock vs mutex
+
+| searchers | rwlock searches/s | mutex searches/s | rwlock advantage |
+|---|---|---|---|
+| 1 | 337,089 | 329,476 | 1.0× |
+| 2 | 514,909 | 266,227 | 1.9× |
+| 4 | 733,672 | 214,133 | 3.4× |
+| 6 | 906,970 | 205,595 | 4.4× |
+
+- with 1 searcher there is nobody to compete with, so the two locks are the same.
+- rwlock scales because readers really search at the same time. not 6× though, every `read()` still updates a shared counter inside the lock.
+- mutex gets *slower* as threads are added: threads fight over the lock and every handover costs time.
+
+### holding the lock too long (4 searchers, rwlock)
+
+| run | searches/s | writer max wait to get the lock | writer lock held |
+|---|---|---|---|
+| normal | ~731k | ~0.18 ms | inserts only (not measured) |
+| A1: searcher sleeps 1 ms **inside** the read lock | ~3.0k | ~22 ms | inserts only |
+| A2: searcher sleeps 1 ms **after** dropping it | ~3.0k | ~0.0025 ms | inserts only |
+| B: writer counts the book **inside** the write lock | ~686k | ~0.15 ms | avg 6.2 ms, max 19 ms |
+
+- **A1:** every search holds the lock for over 1 ms of nothing. throughput collapses (a 1 ms sleep is really ~1.3 ms on macos, so ~750 searches/s per thread) and the writer has to wait for a moment when all 4 readers are out at once: ~22 ms, the start of writer starvation.
+- **A2:** exactly the same work and the same throughput as A1, but the lock is free during the sleep. the writer wait drops from ~22 ms to ~2.5 µs, about 9,000× less. *how long a lock is held matters more than which lock you pick.*
+- **B:** the writer's *wait* doesn't change, because it only depends on the readers, and they didn't change. what changes is how long the writer *holds* the lock: reading and tokenizing a book takes ~6 ms, and the searchers are blocked for all of it, so searches/s drops. only ~6% here because it's just 20 books; a writer adding books nonstop would block searches most of the time.
+
+do slow work (reading files, tokenizing, printing, sending) **outside** the lock, and hold it only for the actual read or insert.
