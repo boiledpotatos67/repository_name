@@ -3,3 +3,4 @@ corpus/
 small/
 *.bin
 .DS_Store
+extra/
