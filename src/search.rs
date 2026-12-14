@@ -29,6 +29,6 @@ pub fn search(index: &Index, query: &str) -> Vec<(usize, f64)> {
         }
     }
     let mut some_new_vec: Vec<(usize, f64)> = empty_map.into_iter().collect();
-    some_new_vec.sort_by(|a, b| b.1.total_cmp(&a.1));
+    some_new_vec.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     some_new_vec
 }

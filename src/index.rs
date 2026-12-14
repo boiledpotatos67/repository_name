@@ -11,6 +11,28 @@ pub struct Index {
     pub skipped: usize,
 }
 
+impl Index {
+    pub fn add_counts(&mut self, path: PathBuf, counts: HashMap<String, usize>) -> usize {
+        let document_id = self.paths.len();
+
+        for (word, coutning) in counts {
+            self.total_words += coutning;
+            *self.word_count.entry(document_id).or_default() += coutning;
+            self.words
+                .entry(word)
+                .or_default()
+                .insert(document_id, coutning);
+        }
+        self.paths.push(path);
+        document_id
+    }
+
+    pub fn add_book(&mut self, path: PathBuf) -> Result<usize> {
+        let counts = one_book(&path)?;
+        Ok(self.add_counts(path, counts))
+    }
+}
+
 pub fn tokenize(text: &str) -> impl Iterator<Item = String> {
     text.split(|x: char| !x.is_alphanumeric())
         .filter(|x| !x.is_empty())
@@ -45,7 +67,8 @@ pub fn build_index(paths: &[PathBuf]) -> Index {
     };
 
     let (path_tx, path_rx) = crossbeam_channel::bounded::<(usize, &PathBuf)>(100);
-    let (map_tx, map_rx) = crossbeam_channel::bounded::<(usize, Result<HashMap<String, usize>>)>(100);
+    let (map_tx, map_rx) =
+        crossbeam_channel::bounded::<(usize, Result<HashMap<String, usize>>)>(100);
 
     std::thread::scope(|s| {
         s.spawn(move || {
@@ -86,4 +109,36 @@ pub fn build_index(paths: &[PathBuf]) -> Index {
     });
 
     index
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::corpus::text_files;
+    use crate::search::search;
+
+    #[test]
+    fn build_index_from_small() {
+        let paths = text_files("./small/");
+        let mut index = build_index(&paths);
+        assert_eq!(50, index.paths.len());
+        assert_eq!(50, index.word_count.len());
+        assert!(search(&index, "sherlock").is_empty());
+
+        let something = index
+            .add_book(PathBuf::from("./corpus/pg1661.txt"))
+            .unwrap();
+
+        assert_eq!(51, index.paths.len());
+        assert_eq!(51, index.word_count.len());
+        assert_eq!(50, something);
+        assert_eq!(
+            "./corpus/pg1661.txt",
+            index.paths[something].to_str().unwrap()
+        );
+
+        let results = search(&index, "sherlock");
+        assert_eq!(1, results.len());
+        assert_eq!(something, results[0].0);
+    }
 }
