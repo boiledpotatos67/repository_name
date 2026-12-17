@@ -1,0 +1,14 @@
+Future Trait needs a function named poll( Pinned refrence of self, context(this provides a waker))
+fn poll(self : Pin<&mtu self>, cx : &mut Context<'_>) -> Poll<self::output>
+
+Poll::Pending => Executer creates the waker and passes it through context and then The future Stores a clone of waker copied from current context. When a singnal arrives elsewhere indicating that socket is readable Waker::wake is called and socket future is awoken.then OS thread calls wake() and executer gets notified so it calls Poll() again.an external reactor, background thread, or OS event loop holds onto a clone of the Waker (handed over before poll returned Poll::Pending) and calls wake() once the external event finishes.
+
+Poll::Ready(T) => return T
+
+Context : Context only serves to provide access to a waker which will help in polling again 
+
+Waker : Waket is a handle for wakip up task by notifying it;s executer that it is ready to run.
+
+fn wake() : Something interesting, As long as executer is running the task it is guranteed that each invocation of wake() or wake_by_ref() will be followed by poll() of the task which this Waker belongs.
+
+std::thread => park() : this blocks the current thread which can then by resumed from another thread by calling unpark() method on blocked thread's handle

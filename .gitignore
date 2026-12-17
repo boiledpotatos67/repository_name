@@ -1,6 +1,6 @@
-/target
+target/
 corpus/
 small/
+extra/
 *.bin
 .DS_Store
-extra/
