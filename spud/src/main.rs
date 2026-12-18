@@ -36,4 +36,51 @@ fn main() {
 
     Tasks::run(&mut tasks);
     println!("elapsed time: {:?}", start.elapsed());
+
+    let mut tasks = Tasks::new();
+    let handle = Tasks::spawn(&mut tasks, async { 2 + 3 });
+    Tasks::run(&mut tasks);
+    println!("{:?}", handle.take());
+
+    // let mut tasks = Tasks::new();
+    // let mut handles = Vec::new();
+
+    // for i in 1..=10 {
+    // let handle = Tasks::spawn(&mut tasks, async move { i });
+    // handles.push(handle);
+    // }
+
+    // Tasks::spawn(&mut tasks, async move {
+    // let mut sum = 0;
+    // for handle in handles {
+    // sum += handle.await;
+    // }
+    // println!("sum: {}", sum);
+    // });
+
+    // Tasks::run(&mut tasks);
+
+    let mut tasks = Tasks::new();
+    let mut handles = Vec::new();
+
+    for i in 1..=10 {
+        let handle = Tasks::spawn(&mut tasks, async move {
+            Time::new(Duration::from_millis(100)).await;
+            i
+        });
+
+        handles.push(handle);
+    }
+
+    Tasks::spawn(&mut tasks, async move {
+        let mut sum = 0;
+
+        for handle in handles {
+            sum += handle.await;
+        }
+
+        println!("sum: {}", sum);
+    });
+
+    Tasks::run(&mut tasks);
 }
